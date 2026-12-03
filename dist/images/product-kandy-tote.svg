@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 740" width="700" height="740">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F6F1E7"/>
+      <stop offset="100%" stop-color="#EAE0D0"/>
+    </linearGradient>
+    <linearGradient id="plinth" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#DFD4C2"/>
+      <stop offset="100%" stop-color="#C9BBA5"/>
+    </linearGradient>
+    <linearGradient id="canvas" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FAF5EC"/>
+      <stop offset="100%" stop-color="#E7DEC9"/>
+    </linearGradient>
+    <linearGradient id="leather" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#AD5D3B"/>
+      <stop offset="100%" stop-color="#76381F"/>
+    </linearGradient>
+    <pattern id="rattan" width="22" height="22" patternUnits="userSpaceOnUse">
+      <rect width="22" height="22" fill="#C79E67"/>
+      <rect x="0" y="0" width="10" height="22" fill="#D9B784" opacity="0.8"/>
+      <rect x="0" y="11" width="22" height="10" fill="#B28750" opacity="0.55"/>
+      <rect x="11" y="0" width="10" height="10" fill="#E3C796" opacity="0.7"/>
+    </pattern>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="12"/>
+      <feOffset dx="10" dy="16"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.18"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.2  0 0 0 0 0.16  0 0 0 0 0.12  0 0 0 0.04 0"/>
+    </filter>
+  </defs>
+
+  <rect width="700" height="740" fill="url(#bg)"/>
+  <!-- Soft Sunlight Diagonal -->
+  <polygon points="0,0 440,0 160,740 0,740" fill="#FFFFFF" opacity="0.28"/>
+
+  <!-- Travertine Pedestal -->
+  <rect x="120" y="540" width="460" height="130" rx="4" fill="url(#plinth)"/>
+  <ellipse cx="350" cy="540" rx="185" ry="18" fill="#B5A48B" opacity="0.35"/>
+
+  <!-- Kandy Cane Market Tote -->
+  <g transform="translate(155, 115)" filter="url(#shadow)">
+    <!-- Back Strap -->
+    <path d="M128 165 C128 22 262 22 262 165" fill="none" stroke="#682E18" stroke-width="18" stroke-linecap="round"/>
+
+    <!-- Gusset Depth (Right Side 3/4 view) -->
+    <path d="M335 162 L370 176 L354 416 L320 428 Z" fill="#D5C8B3"/>
+    <path d="M332 245 L366 254 L354 416 L320 428 Z" fill="#AF8550"/>
+
+    <!-- Front Canvas Upper Body -->
+    <path d="M52 162 L335 162 L320 428 L68 428 Z" fill="url(#canvas)" stroke="#CFC2AE" stroke-width="1.5"/>
+
+    <!-- Woven Cane Center -->
+    <path d="M60 236 L329 236 L320 412 L68 412 Z" fill="url(#rattan)"/>
+    <line x1="60" y1="236" x2="329" y2="236" stroke="#853F23" stroke-width="4"/>
+
+    <!-- Leather Boot Base -->
+    <path d="M67 386 L322 386 L320 420 C320 426 314 430 306 430 L82 430 C74 430 68 426 68 420 Z" fill="url(#leather)"/>
+
+    <!-- Front Leather Straps & Loop -->
+    <rect x="112" y="162" width="20" height="226" fill="url(#leather)"/>
+    <rect x="256" y="162" width="20" height="226" fill="url(#leather)"/>
+    <path d="M122 162 C122 12 266 12 266 162" fill="none" stroke="url(#leather)" stroke-width="20" stroke-linecap="round"/>
+
+    <!-- Stitch Lines -->
+    <line x1="116" y1="168" x2="116" y2="384" stroke="#E5C19F" stroke-width="1" stroke-dasharray="3 3" opacity="0.65"/>
+    <line x1="128" y1="168" x2="128" y2="384" stroke="#E5C19F" stroke-width="1" stroke-dasharray="3 3" opacity="0.65"/>
+    <line x1="260" y1="168" x2="260" y2="384" stroke="#E5C19F" stroke-width="1" stroke-dasharray="3 3" opacity="0.65"/>
+    <line x1="272" y1="168" x2="272" y2="384" stroke="#E5C19F" stroke-width="1" stroke-dasharray="3 3" opacity="0.65"/>
+
+    <!-- Brass Rivets & Tag -->
+    <circle cx="122" cy="184" r="4.5" fill="#DFBE76"/>
+    <circle cx="266" cy="184" r="4.5" fill="#DFBE76"/>
+    <circle cx="122" cy="252" r="4.5" fill="#DFBE76"/>
+    <circle cx="266" cy="252" r="4.5" fill="#DFBE76"/>
+    <rect x="172" y="182" width="44" height="20" rx="3" fill="url(#leather)"/>
+  </g>
+
+  <rect width="700" height="740" filter="url(#grain)"/>
+</svg>
