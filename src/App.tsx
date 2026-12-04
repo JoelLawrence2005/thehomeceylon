@@ -346,7 +346,7 @@ export function App() {
             <div className="hero-visual">
               <div className="hero-frame">
                 <img
-                  src="/images/hero-ceylon.svg"
+                  src="images/hero-ceylon.svg"
                   alt="Kandy Cane Market Tote resting on a sunlit teak verandah bench"
                 />
                 <div className="hero-floating-tag">
@@ -534,7 +534,7 @@ export function App() {
           <div className="container craft-grid">
             <div className="craft-image-wrap">
               <img
-                src="/images/craft-story.svg"
+                src="images/craft-story.svg"
                 alt="Traditional wooden handloom with natural dyed yarns in Sri Lanka"
               />
             </div>
