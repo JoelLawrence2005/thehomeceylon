@@ -86,7 +86,18 @@ export function App() {
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_CART_KEY);
-      return raw ? (JSON.parse(raw) as CartItem[]) : [];
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as CartItem[];
+      if (!Array.isArray(parsed)) return [];
+      let remaining = MAX_ORDER_ITEMS;
+      const clamped: CartItem[] = [];
+      for (const item of parsed) {
+        if (!item?.product?.id || !item.colorway || remaining <= 0) continue;
+        const qty = Math.min(Math.max(1, Number(item.quantity) || 1), remaining);
+        clamped.push({ ...item, quantity: qty });
+        remaining -= qty;
+      }
+      return clamped;
     } catch {
       return [];
     }
@@ -242,20 +253,24 @@ export function App() {
   };
 
   const handleUpdateQty = (productId: string, colorway: string, delta: number) => {
-    if (delta > 0 && totalBagCount >= MAX_ORDER_ITEMS) {
-      showToast(`Maximum ${MAX_ORDER_ITEMS} pieces allowed per order request`);
-      return;
-    }
+    setCart((prev) => {
+      const currentTotal = prev.reduce((sum, i) => sum + i.quantity, 0);
+      if (delta > 0 && currentTotal >= MAX_ORDER_ITEMS) {
+        showToast(`Maximum ${MAX_ORDER_ITEMS} pieces allowed per order request`);
+        return prev;
+      }
 
-    setCart((prev) =>
-      prev
+      const maxAllowedDelta =
+        delta > 0 ? Math.min(delta, MAX_ORDER_ITEMS - currentTotal) : delta;
+
+      return prev
         .map((item) =>
           item.product.id === productId && item.colorway === colorway
-            ? { ...item, quantity: item.quantity + delta }
+            ? { ...item, quantity: Math.min(MAX_ORDER_ITEMS, item.quantity + maxAllowedDelta) }
             : item
         )
-        .filter((item) => item.quantity > 0)
-    );
+        .filter((item) => item.quantity > 0);
+    });
   };
 
   const handleRemoveItem = (productId: string, colorway: string) => {
