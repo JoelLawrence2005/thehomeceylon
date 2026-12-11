@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
   Globe,
   Heart,
   Leaf,
+  LogOut,
   Menu,
   Search,
   ShoppingBag,
   Sparkles,
   Sun,
+  User,
   X,
 } from 'lucide-react';
 import {
@@ -22,18 +24,64 @@ import {
 import { ProductCard } from './components/ProductCard';
 import { ProductModal } from './components/ProductModal';
 import { CartDrawer, CartItem } from './components/CartDrawer';
+import { AuthModal } from './components/AuthModal';
+import { apiUrl, AuthUser, StoredCartItem } from './api';
 
 type SortOption = 'featured' | 'price-asc' | 'price-desc';
 
+const MAX_ORDER_ITEMS = 10;
 const STORAGE_CART_KEY = 'thehomeceylon_cart_v1';
 const STORAGE_WISHLIST_KEY = 'thehomeceylon_wishlist_v1';
+const STORAGE_TOKEN_KEY = 'thehomeceylon_token_v1';
+const STORAGE_USER_KEY = 'thehomeceylon_user_v1';
+
+function hydrateCart(stored: StoredCartItem[], catalog: Product[]): CartItem[] {
+  const hydrated: CartItem[] = [];
+  for (const item of stored) {
+    const product = catalog.find((p) => p.id === item.productId);
+    if (product && item.quantity > 0) {
+      hydrated.push({
+        product,
+        colorway: item.colorway,
+        quantity: item.quantity,
+      });
+    }
+  }
+  return hydrated;
+}
+
+function dehydrateCart(items: CartItem[]): StoredCartItem[] {
+  return items.map((item) => ({
+    productId: item.product.id,
+    colorway: item.colorway,
+    quantity: item.quantity,
+  }));
+}
 
 export function App() {
+  const [products, setProducts] = useState<Product[]>(PRODUCTS);
   const [currency, setCurrency] = useState<Currency>('USD');
   const [selectedCategory, setSelectedCategory] = useState<Category>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('featured');
   const [showSavedOnly, setShowSavedOnly] = useState(false);
+
+  const [authToken, setAuthToken] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(STORAGE_TOKEN_KEY);
+    } catch {
+      return null;
+    }
+  });
+
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_USER_KEY);
+      return raw ? (JSON.parse(raw) as AuthUser) : null;
+    } catch {
+      return null;
+    }
+  });
 
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
@@ -54,6 +102,7 @@ export function App() {
   });
 
   const [cartOpen, setCartOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [modalState, setModalState] = useState<{ product: Product; colorIdx: number } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -63,30 +112,77 @@ export function App() {
   const [bespokeEmail, setBespokeEmail] = useState('');
   const [bespokeMessage, setBespokeMessage] = useState('');
   const [bespokeSent, setBespokeSent] = useState(false);
+  const [bespokeSending, setBespokeSending] = useState(false);
 
   // Newsletter state
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterJoined, setNewsletterJoined] = useState(false);
 
+  const skipNextSyncRef = useRef(false);
+
+  // Load live catalogue from MongoDB backend (falls back gracefully to local PRODUCTS)
+  useEffect(() => {
+    fetch(apiUrl('/api/products'))
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: Product[] | null) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setProducts(data);
+        }
+      })
+      .catch(() => {
+        // Offline / static preview fallback
+      });
+  }, []);
+
+  // Save cart to localStorage and sync with MongoDB if signed in
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_CART_KEY, JSON.stringify(cart));
     } catch {
       // ignore storage errors
     }
-  }, [cart]);
 
+    if (authToken && !skipNextSyncRef.current) {
+      fetch(apiUrl('/api/user/sync'), {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ cart: dehydrateCart(cart) }),
+      }).catch(() => {});
+    }
+  }, [cart, authToken]);
+
+  // Save wishlist to localStorage and sync with MongoDB if signed in
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_WISHLIST_KEY, JSON.stringify(wishlist));
     } catch {
       // ignore storage errors
     }
-  }, [wishlist]);
+
+    if (authToken && !skipNextSyncRef.current) {
+      fetch(apiUrl('/api/user/sync'), {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ wishlist }),
+      }).catch(() => {});
+    }
+  }, [wishlist, authToken]);
+
+  useEffect(() => {
+    if (skipNextSyncRef.current) {
+      skipNextSyncRef.current = false;
+    }
+  });
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 2800);
+    const timer = window.setTimeout(() => setToast(null), 3000);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -98,7 +194,7 @@ export function App() {
 
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    const list = PRODUCTS.filter((p) => {
+    const list = products.filter((p) => {
       if (selectedCategory !== 'All' && p.category !== selectedCategory) return false;
       if (showSavedOnly && !wishlist.includes(p.id)) return false;
       if (!query) return true;
@@ -117,11 +213,22 @@ export function App() {
       return [...list].sort((a, b) => b.priceUSD - a.priceUSD);
     }
     return list;
-  }, [selectedCategory, searchQuery, sortBy, showSavedOnly, wishlist]);
+  }, [products, selectedCategory, searchQuery, sortBy, showSavedOnly, wishlist]);
 
   const handleAddToCart = (product: Product, colorway: string) => {
+    if (totalBagCount >= MAX_ORDER_ITEMS) {
+      showToast(`Maximum ${MAX_ORDER_ITEMS} pieces allowed per order request`);
+      setCartOpen(true);
+      return;
+    }
+
     setCart((prev) => {
-      const existing = prev.find((item) => item.product.id === product.id && item.colorway === colorway);
+      const currentTotal = prev.reduce((sum, i) => sum + i.quantity, 0);
+      if (currentTotal >= MAX_ORDER_ITEMS) return prev;
+
+      const existing = prev.find(
+        (item) => item.product.id === product.id && item.colorway === colorway
+      );
       if (existing) {
         return prev.map((item) =>
           item.product.id === product.id && item.colorway === colorway
@@ -135,6 +242,11 @@ export function App() {
   };
 
   const handleUpdateQty = (productId: string, colorway: string, delta: number) => {
+    if (delta > 0 && totalBagCount >= MAX_ORDER_ITEMS) {
+      showToast(`Maximum ${MAX_ORDER_ITEMS} pieces allowed per order request`);
+      return;
+    }
+
     setCart((prev) =>
       prev
         .map((item) =>
@@ -147,7 +259,9 @@ export function App() {
   };
 
   const handleRemoveItem = (productId: string, colorway: string) => {
-    setCart((prev) => prev.filter((item) => !(item.product.id === productId && item.colorway === colorway)));
+    setCart((prev) =>
+      prev.filter((item) => !(item.product.id === productId && item.colorway === colorway))
+    );
   };
 
   const handleToggleSave = (productId: string) => {
@@ -159,13 +273,56 @@ export function App() {
     });
   };
 
-  const handleBespokeSubmit = (e: React.FormEvent) => {
+  const handleAuthSuccess = (token: string, user: AuthUser) => {
+    skipNextSyncRef.current = true;
+    setAuthToken(token);
+    setCurrentUser(user);
+    setCart(hydrateCart(user.cart || [], products));
+    setWishlist(user.wishlist || []);
+    try {
+      localStorage.setItem(STORAGE_TOKEN_KEY, token);
+      localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(user));
+    } catch {
+      // ignore storage errors
+    }
+    showToast(`Welcome back, ${user.name.split(' ')[0]}`);
+  };
+
+  const handleSignOut = () => {
+    setAuthToken(null);
+    setCurrentUser(null);
+    try {
+      localStorage.removeItem(STORAGE_TOKEN_KEY);
+      localStorage.removeItem(STORAGE_USER_KEY);
+    } catch {
+      // ignore
+    }
+    showToast('Signed out — continuing as guest');
+  };
+
+  const handleBespokeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setBespokeSent(true);
-    setBespokeName('');
-    setBespokeEmail('');
-    setBespokeMessage('');
-    showToast('Custom inquiry received by our Colombo studio');
+    setBespokeSending(true);
+    try {
+      await fetch(apiUrl('/api/bespoke'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: bespokeName,
+          email: bespokeEmail,
+          message: bespokeMessage,
+        }),
+      });
+    } catch {
+      // Fallback gracefully
+    } finally {
+      setBespokeSending(false);
+      setBespokeSent(true);
+      setBespokeName('');
+      setBespokeEmail('');
+      setBespokeMessage('');
+      showToast('Custom inquiry sent to thehomeceylon@gmail.com');
+    }
   };
 
   const handleNewsletterSubmit = (e: React.FormEvent) => {
@@ -231,6 +388,30 @@ export function App() {
               </button>
             </div>
 
+            {currentUser ? (
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={handleSignOut}
+                title={`Signed in as ${currentUser.email} — Click to sign out`}
+                aria-label="Sign out"
+              >
+                <User size={16} />
+                <span className="desktop-only-label">{currentUser.name.split(' ')[0]}</span>
+                <LogOut size={14} style={{ opacity: 0.7 }} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setAuthOpen(true)}
+                aria-label="Sign in or create account"
+              >
+                <User size={16} />
+                <span className="desktop-only-label">Sign In</span>
+              </button>
+            )}
+
             <button
               type="button"
               className="icon-btn"
@@ -253,11 +434,13 @@ export function App() {
               type="button"
               className="icon-btn"
               onClick={() => setCartOpen(true)}
-              aria-label={`Open shopping bag (${totalBagCount} items)`}
+              aria-label={`Open shopping bag (${totalBagCount} of ${MAX_ORDER_ITEMS} items)`}
             >
               <ShoppingBag size={17} />
               <span>Bag</span>
-              <span className="cart-count-pill">{totalBagCount}</span>
+              <span className="cart-count-pill">
+                {totalBagCount}/{MAX_ORDER_ITEMS}
+              </span>
             </button>
           </div>
         </div>
@@ -281,6 +464,31 @@ export function App() {
             <a className="nav-link" href="#bespoke" onClick={() => setMobileMenuOpen(false)}>
               Custom &amp; What Not
             </a>
+            {currentUser ? (
+              <button
+                type="button"
+                className="nav-link"
+                style={{ background: 'none', border: 'none', textAlign: 'left', padding: 0, cursor: 'pointer' }}
+                onClick={() => {
+                  handleSignOut();
+                  setMobileMenuOpen(false);
+                }}
+              >
+                Sign Out ({currentUser.name})
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="nav-link"
+                style={{ background: 'none', border: 'none', textAlign: 'left', padding: 0, cursor: 'pointer' }}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setAuthOpen(true);
+                }}
+              >
+                Sign In / Create Account
+              </button>
+            )}
             <div style={{ display: 'flex', gap: 8, paddingTop: 4 }}>
               <button
                 type="button"
@@ -358,7 +566,7 @@ export function App() {
                     type="button"
                     className="floating-tag-link"
                     style={{ background: 'none', border: 'none', cursor: 'pointer' }}
-                    onClick={() => setModalState({ product: PRODUCTS[0], colorIdx: 0 })}
+                    onClick={() => setModalState({ product: products[0], colorIdx: 0 })}
                   >
                     Quick View →
                   </button>
@@ -411,8 +619,9 @@ export function App() {
                 <h2 className="section-title">Handmade Bags &amp; Island Goods</h2>
               </div>
               <p className="section-subtitle">
-                Every tote, sling, pouch, and woven catchall is finished in small batches. Select a
-                colorway or inspect full craft notes before adding to your bag.
+                Every tote, sling, pouch, and woven catchall is finished in small batches (up to{' '}
+                {MAX_ORDER_ITEMS} pieces per order). Select a colorway or inspect full craft notes
+                before adding to your bag.
               </p>
             </div>
 
@@ -592,7 +801,7 @@ export function App() {
                 </p>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, fontSize: 13, opacity: 0.88 }}>
                   <span>✓ Custom leather tag monogramming</span>
-                  <span>✓ Minimum 10 pieces for event orders</span>
+                  <span>✓ Orders of 10+ pieces for events</span>
                   <span>✓ 2–3 week handloom lead time</span>
                 </div>
               </div>
@@ -636,8 +845,8 @@ export function App() {
                       value={bespokeMessage}
                       onChange={(e) => setBespokeMessage(e.target.value)}
                     />
-                    <button type="submit" className="btn-gold">
-                      Request Custom Swatches
+                    <button type="submit" className="btn-gold" disabled={bespokeSending}>
+                      {bespokeSending ? 'Sending...' : 'Request Custom Swatches'}
                     </button>
                   </form>
                 )}
@@ -684,7 +893,7 @@ export function App() {
               <ul className="footer-links">
                 <li>Colombo 07 Atelier · By Appointment</li>
                 <li>Galle Fort Weekend Trunk</li>
-                <li>hello@thehomeceylon.com</li>
+                <li>thehomeceylon@gmail.com</li>
                 <li>Instagram: @thehomeceylon</li>
               </ul>
             </div>
@@ -743,11 +952,24 @@ export function App() {
         />
       )}
 
+      {/* Customer Account Sign-In / Registration Modal */}
+      <AuthModal
+        isOpen={authOpen}
+        onClose={() => setAuthOpen(false)}
+        guestCart={dehydrateCart(cart)}
+        guestWishlist={wishlist}
+        onAuthSuccess={handleAuthSuccess}
+      />
+
       {/* Shopping Bag Drawer */}
       <CartDrawer
         isOpen={cartOpen}
         items={cart}
         currency={currency}
+        maxOrderItems={MAX_ORDER_ITEMS}
+        currentUser={currentUser}
+        authToken={authToken}
+        onOpenAuth={() => setAuthOpen(true)}
         onClose={() => setCartOpen(false)}
         onUpdateQty={handleUpdateQty}
         onRemoveItem={handleRemoveItem}
